@@ -1,5 +1,7 @@
 [build-system]
-requires = ["setuptools>=61"]
+# 77: first release that takes `license` as an SPDX string (the TOML table
+# form is deprecated and stops building on 2027-02-18). It still runs on 3.9.
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,7 +10,7 @@ version = "0.1.0"
 description = "Callisto server-monitoring metrics exporter (CPU/RAM/DISK/GPU → ingest DSN)"
 readme = "README.md"
 requires-python = ">=3.9"
-license = { text = "MIT" }
+license = "MIT"
 dependencies = [
     "psutil>=5.9",
     # Security floors: 2.32.4 is the last fix that still runs on Python 3.9;
