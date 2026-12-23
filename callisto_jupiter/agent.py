@@ -67,6 +67,7 @@ class Agent:
             self._buffer.persist()
             flushed += len(chunk)
 
+        self.last_flushed = flushed
         ok = self._buffer.count() == 0
         log.info(
             "collected %s; flushed %s; buffered %s; ok=%s",

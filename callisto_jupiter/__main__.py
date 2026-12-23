@@ -47,7 +47,11 @@ def main(argv: list[str] | None = None) -> int:
 
         prime_cpu()
         agent = Agent(config)
-        return 0 if agent.run_once() else 2
+        drained = agent.run_once()
+        # The installer's check: ingest accepted something. A backlog left from
+        # an outage (up to an hour of samples) is the service's to drain, not
+        # a reason to fail an install or an update.
+        return 0 if drained or agent.last_flushed > 0 else 2
 
     run(config)
     return 0
