@@ -8,8 +8,11 @@ failures are retried with backoff and then reported as a False return.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 import time
+import uuid
 
 import requests
 
@@ -27,6 +30,20 @@ USER_AGENT = f"callisto-jupiter/{__version__}"
 # 4xx answers a retry cannot change (bad token, unpaid, inactive, unknown
 # server, blocked by a proxy). 408 and 429 are worth another attempt.
 _RETRYABLE_4XX = {408, 429}
+
+
+# Namespace of batch ids (uuid5). Never change it: ingest dedupes on the id.
+_BATCH_NAMESPACE = uuid.UUID("4f3c2a1e-6b7d-5e8f-9a0b-1c2d3e4f5a6b")
+
+
+def batch_id(samples: list[dict]) -> str:
+    """A UUID derived from the batch's content: the same samples give the same
+    id on every retry, in this cycle or a later one, so ingest stores a batch
+    once even when a slow answer made the agent send it again."""
+    digest = hashlib.sha256(
+        json.dumps(samples, sort_keys=True, separators=(",", ":"), default=str).encode("utf-8")
+    ).hexdigest()
+    return str(uuid.uuid5(_BATCH_NAMESPACE, digest))
 
 
 def describe_refusal(response) -> str:
@@ -61,7 +78,7 @@ class IngestClient:
         if not samples:
             return True
 
-        payload = {"samples": samples}
+        payload = {"batch_id": batch_id(samples), "samples": samples}
         headers = {TOKEN_HEADER: self.token, "User-Agent": USER_AGENT}
 
         for attempt in range(1, self.max_attempts + 1):

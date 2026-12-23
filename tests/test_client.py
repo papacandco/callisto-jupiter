@@ -43,7 +43,8 @@ def test_success_posts_to_dsn_with_samples_and_token_header(monkeypatch):
 
     assert ok is True
     assert captured["url"] == "https://ingest/srv-1"
-    assert captured["json"] == {"samples": [{"metric_name": "cpu", "value": 5}]}
+    samples = [{"metric_name": "cpu", "value": 5}]
+    assert captured["json"] == {"batch_id": client_mod.batch_id(samples), "samples": samples}
     assert captured["headers"] == {
         "X-Callisto-Jupiter-Token": "abc",
         "User-Agent": client_mod.USER_AGENT,
@@ -110,3 +111,25 @@ def test_rate_limited_pushes_are_retried(monkeypatch):
     monkeypatch.setattr(client_mod.requests, "post", post)
     assert IngestClient("https://x/s", "t", max_attempts=3).push([{"a": 1}]) is True
     assert calls["n"] == 2
+
+
+def test_every_retry_of_a_batch_carries_the_same_content_derived_batch_id(monkeypatch):
+    # A read timeout does not mean ingest stored nothing: the retry must carry
+    # the same id so ingest stores the batch once (server_monitoring_batches).
+    seen = []
+
+    def post(url, json, headers, timeout):
+        seen.append(json["batch_id"])
+        if len(seen) < 3:
+            raise requests.exceptions.ReadTimeout("read timed out")
+        return _resp(200)
+
+    monkeypatch.setattr(client_mod.requests, "post", post)
+    samples = [{"metric_name": "cpu", "value": 1.0, "collected_at": "2026-12-23T20:21:00Z"}]
+    assert IngestClient("https://x/s", "t", max_attempts=3).push(samples) is True
+    assert len(set(seen)) == 1
+    # Same samples in a later cycle: same id. Other samples: another id.
+    assert client_mod.batch_id([dict(samples[0])]) == seen[0]
+    assert client_mod.batch_id([{**samples[0], "value": 2.0}]) != seen[0]
+    import uuid
+    assert uuid.UUID(seen[0]).version == 5
